@@ -32,6 +32,7 @@ neuro_trainer/
 ├── storage.py               # atomic JSON and hashes
 ├── tasks.py                 # sequential jobs and cooperative cancellation
 ├── recordings.py            # import library
+├── youtube.py               # single public YouTube import via yt-dlp
 ├── ffmpeg.py                # real audio extraction
 ├── transcription.py         # WhisperX process adapter
 ├── dataset.py               # review and dataset generation
@@ -49,7 +50,7 @@ neuro_trainer/
 
 1. **Audit:** actual Neuro At Home source and compatibility contract.
 2. **Shell:** standalone UI and persistent workspace.
-3. **Recordings:** copy import and real FFmpeg extraction.
+3. **Recordings:** copy import, single public YouTube download with metadata confirmation, and real FFmpeg extraction.
 4. **WhisperX:** isolated transcription, alignment and diarization worker.
 5. **Dataset:** corrections, verified targets, stream-level split, general and protocol examples.
 6. **QLoRA:** real Unsloth/TRL worker, pilot guard, checkpoints, resume and cooperative stop.

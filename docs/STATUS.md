@@ -9,6 +9,7 @@ Stages 1–9 are implemented in the standalone application:
 - architecture audit and compatibility contract;
 - standalone Tkinter UI with seven sections and scrollable pages;
 - recording import, deduplication and real FFmpeg extraction;
+- single public YouTube import with URL validation, metadata/size confirmation, safe yt-dlp options and provenance;
 - sequential persistent task queue, retry, cancellation and restart recovery;
 - isolated WhisperX transcription/diarization worker;
 - transcript review, speaker correction, verified-only target output;
@@ -28,7 +29,7 @@ Command:
 xvfb-run -a python3 -m unittest discover -s tests -v
 ```
 
-Result: **47 tests ran, 47 passed**.
+Result: **53 tests ran, 53 passed**.
 
 ### Real components exercised
 
@@ -46,6 +47,7 @@ Result: **47 tests ran, 47 passed**.
 - `tests.fake_export_worker` verifies GGUF export bookkeeping, not conversion correctness.
 - `tests.fake_llama_server` verifies process and HTTP behavior, not Qwen output quality.
 - `tests.fake_f5_worker` verifies zero-shot process and WAV output, not voice similarity.
+- `tests.fake_ytdlp` verifies URL import, safe CLI options and provenance, not actual YouTube availability or download success.
 
 No real model quality, training speed, VRAM fit or voice similarity is claimed from these tests.
 
@@ -54,6 +56,7 @@ No real model quality, training speed, VRAM fit or voice similarity is claimed f
 - `NeuroTrainingStudio.cmd` on Windows 11 and the user's Python 3.11/Tkinter.
 - Current WhisperX, Unsloth, PEFT, TRL, Transformers, F5-TTS APIs and dependency resolution.
 - Actual RTX 5070 Ti VRAM, RAM and disk headroom.
+- Real public YouTube metadata and download through the installed yt-dlp version.
 - Real WhisperX transcription and diarization, including pyannote access.
 - Real Qwen3-8B QLoRA, cancellation, checkpoint resume and GGUF merge/conversion.
 - Original-versus-tuned response quality and protocol behavior.
