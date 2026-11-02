@@ -1,18 +1,26 @@
-# Current implementation status
+# Current implementation and verification status
 
 Updated: 2026-11-02
 
-## Implemented and tested
+## Implemented
 
-- Stage 1 architecture audit against Neuro At Home commit `6f263b8ff5cb4dcca058207033ec47a87c14d57c`.
-- Stage 2 standalone Tkinter application shell.
-- Six navigation sections with explicit not-implemented status.
-- Workspace creation and selection without moving old data.
-- Atomic UI-state persistence and restoration after restart.
-- Read-only OS, Python, RAM, disk and optional NVIDIA GPU detection.
-- Windows launcher `NeuroTrainingStudio.cmd`.
+Stages 1–9 are implemented in the standalone application:
 
-## Verification performed in the development environment
+- architecture audit and compatibility contract;
+- standalone Tkinter UI with seven sections and scrollable pages;
+- recording import, deduplication and real FFmpeg extraction;
+- sequential persistent task queue, retry, cancellation and restart recovery;
+- isolated WhisperX transcription/diarization worker;
+- transcript review, speaker correction, verified-only target output;
+- context → response datasets, deduplication, anonymization and stream-level split;
+- general instruction and validated Neuro protocol examples;
+- real Unsloth/TRL QLoRA worker with pilot guard, checkpoints, resume and cooperative stop;
+- sequential llama.cpp model comparison and saved evaluations;
+- protocol suite: generated CALL → mocked result → follow-up, without action execution;
+- LoRA export, merge/GGUF worker, artifact hashes and compatibility states;
+- optional isolated F5-TTS zero-shot with a rights gate.
+
+## Cloud verification
 
 Command:
 
@@ -20,30 +28,43 @@ Command:
 xvfb-run -a python3 -m unittest discover -s tests -v
 ```
 
-Result: 10 tests ran, 10 passed.
+Result: **47 tests ran, 47 passed**.
 
-Coverage includes workspace creation, UTF-8 state round-trip, malformed-state recovery, NVIDIA output parsing, unknown-GPU handling, hardware-probe failure handling, real Tk window startup, all six navigation sections, workspace switching and state restoration after close.
+### Real components exercised
 
-A real rendered Tk window was also opened and visually reviewed.
+- Actual Tk windows, all sections, scrolling and rapid section switching.
+- Real FFmpeg and ffprobe on a generated tiny video; WAV format verified.
+- Real child-process lifecycle, logs, cancellation and persistent task records.
+- Real JSONL creation, corrections, dataset manifests and SHA-256 hashes.
+- Real HTTP health checks, chat requests and llama-server process shutdown using a small HTTP test double.
+- Complete tiny workflow: video → WAV → transcript adapter → review → dataset → adapter → export → GGUF → validation → comparison → zero-shot WAV.
 
-## Not tested yet
+### Explicit test doubles, not real ML verification
 
-- Windows 11 launch through `NeuroTrainingStudio.cmd`.
-- The user's actual RTX 5070 Ti and current RAM/disk availability.
-- FFmpeg, WhisperX, diarization, Unsloth, Qwen3-8B, GGUF conversion or F5-TTS.
-- Integration with a real Neuro At Home installation.
+- `tests.fake_whisperx_worker` verifies the transcription process contract, not recognition quality.
+- `tests.fake_train_worker` verifies training progress, checkpoints and adapter output, not QLoRA training.
+- `tests.fake_export_worker` verifies GGUF export bookkeeping, not conversion correctness.
+- `tests.fake_llama_server` verifies process and HTTP behavior, not Qwen output quality.
+- `tests.fake_f5_worker` verifies zero-shot process and WAV output, not voice similarity.
 
-## Not implemented yet
+No real model quality, training speed, VRAM fit or voice similarity is claimed from these tests.
 
-- Recording import and audio extraction.
-- Transcription and speaker correction.
-- Dataset generation and validation.
-- Training, checkpoints, resume and cancellation.
-- Model comparison and export.
-- Optional voice support.
+## Requires PC verification
 
-The interface intentionally shows these as future stages rather than offering nonfunctional action buttons.
+- `NeuroTrainingStudio.cmd` on Windows 11 and the user's Python 3.11/Tkinter.
+- Current WhisperX, Unsloth, PEFT, TRL, Transformers, F5-TTS APIs and dependency resolution.
+- Actual RTX 5070 Ti VRAM, RAM and disk headroom.
+- Real WhisperX transcription and diarization, including pyannote access.
+- Real Qwen3-8B QLoRA, cancellation, checkpoint resume and GGUF merge/conversion.
+- Original-versus-tuned response quality and protocol behavior.
+- Optional F5-TTS zero-shot quality.
+- Separate Neuro At Home integration profile, including reasoning and existing CALL/tool permissions.
 
-## Next stage
+## Known limitations
 
-Stage 3: recording import and FFmpeg audio extraction with persistent recording metadata and background-task control.
+- Qwen3-8B is text-only; current Neuro vision cannot be preserved with the old projector.
+- `basic_inference_passed` is not full Neuro compatibility.
+- Protocol suite does not execute tools and therefore cannot prove production permission behavior.
+- Actual third-party API changes may require small worker-specific fixes during PC verification.
+
+The exact PC procedure is in `docs/PC_HANDOFF.md`.

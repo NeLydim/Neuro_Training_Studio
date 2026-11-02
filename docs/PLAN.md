@@ -1,149 +1,76 @@
-# Neuro Training Studio implementation plan
+# Neuro Training Studio architecture and implementation status
 
-Status: Stage 2 application shell. Later stages are not represented as working features.
+Status: Stages 1–9 implemented. Stage 10 cloud verification complete; real hardware/model verification is assigned to the PC iteration.
 
 ## 1. Product boundary
 
-Neuro Training Studio is a standalone Windows desktop application for preparing data, fine-tuning Qwen3-8B, comparing models and exporting artifacts. Neuro At Home is required only for the final optional integration test, not for launching or using the trainer.
-
-The user workflow is:
+Neuro Training Studio is an independent Windows desktop application:
 
 ```text
 Open → Add recordings → Process → Review → Train → Test → Export
+Optional: isolated F5-TTS zero-shot
 ```
+
+Neuro At Home is needed only for the final manual integration test. The trainer never edits its production files, avatar, tools or settings.
 
 ## 2. Simple architecture
 
-Choice: Python 3.11 + Tkinter/ttk for the desktop shell, standard-library persistence and small external worker processes for ML tools.
+Choice: Python 3.11 + Tkinter/ttk, standard-library persistence and focused child processes for external ML tools.
 
-Why:
+- No Electron, browser, FastAPI, microservices or plugin framework.
+- One sequential task queue prevents accidental GPU contention.
+- Raw recordings and raw WhisperX output are preserved; corrections and state are separate JSON files.
+- Heavy ML imports exist only in isolated workers.
+- Every long task has persistent status, logs and error reporting.
 
-- Tkinter is included with the user's existing Windows Python; there is no large UI dependency.
-- One language covers the UI, workspace, dataset validation and process control.
-- No browser, Electron runtime, FastAPI server, microservices or plugin framework is needed.
-- Training and transcription remain replaceable external tools, not custom reimplementations.
-
-Rejected for this application:
-
-- Electron + Python backend: unnecessary two-runtime architecture for a trainer with no Live2D overlay.
-- PySide6: workable but adds a large UI dependency without a needed benefit.
-- Web service or distributed workers: conflicts with the simplicity and local-first requirements.
-
-## 3. Project structure
+## 3. Modules
 
 ```text
-Neuro_Training_Studio/
-├── NeuroTrainingStudio.cmd       # Windows launcher
-├── README.md                     # Russian user/developer entry point
-├── neuro_trainer/
-│   ├── __main__.py               # python -m neuro_trainer
-│   ├── ui.py                     # Tkinter shell only
-│   ├── workspace.py              # directories and atomic persistent state
-│   └── hardware.py               # read-only hardware detection
-├── tests/                        # standard-library unittest tests
-├── docs/
-│   ├── AUDIT.md                  # inspected Neuro At Home contract
-│   ├── PLAN.md                   # this plan
-│   └── NEURO_COMPATIBILITY.md    # export/integration checklist
-└── workspace/                    # local data only; gitignored
-    ├── recordings/
-    ├── audio/
-    ├── transcripts/
-    ├── datasets/
-    ├── checkpoints/
-    ├── exports/
-    ├── logs/
-    └── state/
+neuro_trainer/
+├── ui.py                    # shell, navigation, scrolling, hardware panel
+├── workspace.py             # local directory structure and UI state
+├── storage.py               # atomic JSON and hashes
+├── tasks.py                 # sequential jobs and cooperative cancellation
+├── recordings.py            # import library
+├── ffmpeg.py                # real audio extraction
+├── transcription.py         # WhisperX process adapter
+├── dataset.py               # review and dataset generation
+├── protocol.py              # ACT/DELAY/CALL validation
+├── training.py              # QLoRA config/process control
+├── inference.py             # sequential llama.cpp inference
+├── protocol_evaluation.py   # CALL + mocked result + follow-up, no execution
+├── export.py                # LoRA/GGUF manifests and validation
+├── voice.py                 # optional F5 zero-shot
+├── views/                   # one small Tk view per section
+└── workers/                 # real external-tool entry points
 ```
 
-Later stages may add small focused modules such as `recordings.py`, `transcription.py`, `dataset.py`, `training.py` and `export.py`. They must remain independent of the Tkinter UI.
+## 4. Implemented stages
 
-## 4. Persistent workspace
+1. **Audit:** actual Neuro At Home source and compatibility contract.
+2. **Shell:** standalone UI and persistent workspace.
+3. **Recordings:** copy import and real FFmpeg extraction.
+4. **WhisperX:** isolated transcription, alignment and diarization worker.
+5. **Dataset:** corrections, verified targets, stream-level split, general and protocol examples.
+6. **QLoRA:** real Unsloth/TRL worker, pilot guard, checkpoints, resume and cooperative stop.
+7. **Testing:** sequential model comparison and protocol suite with no action execution.
+8. **Export:** adapter, merge/GGUF worker, hashes and explicit verification states.
+9. **Voice:** isolated F5 zero-shot with a rights gate.
+10. **Verification:** unit, process, real Tk, real FFmpeg and complete tiny-workflow tests plus PC instructions.
 
-The default workspace is inside the trainer folder and is excluded from Git. The user may select another folder. Restarting the application preserves the selected section and workspace. State writes are atomic.
+## 5. Verification boundary
 
-Later stages will store recordings, transcript corrections and task status persistently before starting long jobs. No whole-project in-memory-only state.
+Cloud tests use real local processes and files. External ML tools are represented by explicit test doubles only where a model/GPU is unavailable. The project does not claim that these doubles prove real transcription, training, conversion or voice quality.
 
-## 5. Implementation stages and acceptance gates
-
-### Stage 1 — Audit and plan (complete)
-
-- Inspect the current Neuro At Home source at the recorded commit.
-- Read the supplied training plan.
-- Record actual LLM, CALL, voice, avatar and hardware contracts.
-
-### Stage 2 — Standalone shell (current)
-
-- Launch independently with Python 3.11.
-- Provide six navigation sections: Recordings, Processing, Dataset, Training, Testing and Export.
-- Detect hardware read-only.
-- Select and persist a workspace.
-- Mark unimplemented stages explicitly; no simulated processing or training buttons.
-
-Acceptance: unit tests pass and a real Tk window opens, navigates and restores state after restart.
-
-### Stage 3 — Recording import and audio extraction
-
-- Add common audio/video files without modifying originals.
-- Import metadata and compute file hashes.
-- Extract transcription audio with FFmpeg in a background process.
-- Show real progress and errors; support retry and safe cancellation.
-
-### Stage 4 — WhisperX and diarization
-
-- Use an isolated WhisperX environment.
-- Transcribe and diarize sequentially.
-- Persist word timestamps and anonymous speaker labels.
-- Never treat automatic labels as verified identities.
-
-### Stage 5 — Transcript review and dataset generation
-
-- Edit transcript text and speaker assignments.
-- Separate Neuro, Evil Neuro, Vedal, guests and non-dialogue audio.
-- Generate context → verified target-response examples.
-- Deduplicate, anonymize viewers and split train/evaluation by entire streams.
-- Add a separate verified path for exact Neuro ACT/CALL/tool-loop examples.
-
-### Stage 6 — Qwen3-8B QLoRA
-
-- Require an explicit pilot dataset and user confirmation before downloads/training.
-- Initial settings: 4-bit QLoRA, context 2048, batch 1, accumulation 8, rank 16, alpha 32, LR 1e-4, one epoch.
-- Validate hardware and provide fallbacks; never guarantee fit from model name alone.
-- Stream actual logs, loss and checkpoints; support resume and graceful cancellation.
-
-### Stage 7 — Model testing and comparison
-
-- Load one model at a time.
-- Compare original and tuned responses to identical prompts.
-- Test ordinary responses and exact Neuro protocol examples separately.
-- Save prompts, outputs and environment metadata as evaluation results.
-
-### Stage 8 — Export and Neuro integration preparation
-
-- Export the LoRA adapter and a manifest with hashes and base-model identity.
-- Offer merged GGUF conversion only when supported and confirmed.
-- Validate reasoning separation and the exact CALL loop before labeling an artifact compatible.
-- Provide rollback instructions; do not modify production settings automatically.
-
-### Stage 9 — Optional F5-TTS
-
-- Isolate voice dependencies.
-- Start with zero-shot after rights confirmation.
-- Keep voice optional and outside the LLM completion path.
-
-### Stage 10 — End-to-end verification and documentation
-
-- Use a tiny recording and a 1,000–2,000-example pilot dataset.
-- Test restart recovery, cancellation, resume and export.
-- Clearly separate tests performed locally, tests requiring the user's RTX 5070 Ti, and untested features.
+The PC iteration must verify Windows 11, RTX 5070 Ti, current library versions, actual model artifacts and the separate Neuro At Home integration profile.
 
 ## 6. Resource and safety rules
 
-- Only one GPU-heavy task at a time.
-- Ask before large downloads and show expected size where available.
-- Do not silently install dependencies.
-- Do not start training automatically.
-- Do not delete source recordings or datasets without explicit confirmation.
+- Only one GPU-heavy job at a time.
+- Ask before large downloads; never silently install dependencies.
+- Do not start training automatically or overwrite the base model.
 - Do not load two Qwen copies simultaneously.
-- Do not run trainer GPU jobs while Neuro At Home's model is loaded.
-- Do not train private viewer data or arbitrary executable actions.
+- Do not delete originals or datasets without confirmation.
+- Do not disable reasoning to force compatibility.
+- Do not execute arbitrary model-generated code or actions.
+- Do not train private viewer data or mix Neuro and Evil Neuro.
