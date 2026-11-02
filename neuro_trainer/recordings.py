@@ -34,6 +34,8 @@ class Recording:
     audio_path: str = ""
     transcript_path: str = ""
     error: str = ""
+    source_url: str = ""
+    uploader: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
