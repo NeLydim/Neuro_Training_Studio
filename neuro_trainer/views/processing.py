@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from ..transcription import WhisperXConfig, WhisperXRunner
+from ..youtube import VideoMetadata, YtDlpRunner
 from .common import card, header, tree
 
 
@@ -168,6 +169,12 @@ class ProcessingView:
                 self._submit_ffmpeg(record.payload["recording_id"])
             elif record.kind == "whisperx" and record.payload.get("recording_id"):
                 self._submit_whisperx(record.payload["recording_id"])
+            elif record.kind == "youtube" and record.payload.get("metadata"):
+                metadata = VideoMetadata(**record.payload["metadata"])
+                runner = YtDlpRunner(self.app.state.get("ytdlp_executable") or "yt-dlp")
+                self.app.tasks.submit("youtube", metadata.title,
+                                      lambda context: runner.download(metadata, self.app.library, context),
+                                      payload={"metadata": record.payload["metadata"]})
             else:
                 messagebox.showinfo("Повтор пока недоступен", f"Тип задачи {record.kind} будет подключён на следующем этапе.",
                                     parent=self.parent)
@@ -179,6 +186,12 @@ class ProcessingView:
         record = self.app.tasks.get(selected[0])
         if record is not None and record.error:
             messagebox.showerror("Подробности задачи", record.error[-5000:], parent=self.parent)
+
+    def close(self) -> None:
+        try:
+            self.parent.after_cancel(self._after_id)
+        except tk.TclError:
+            pass
 
 
 def build(app, parent: ttk.Frame) -> ProcessingView:
