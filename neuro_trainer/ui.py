@@ -190,6 +190,8 @@ class TrainerApp(tk.Tk):
         section = SECTION_BY_KEY[key]
         for name, button in self._nav_buttons.items():
             button.configure(style="NavActive.TButton" if name == key else "Nav.TButton")
+        if self._current_view is not None and hasattr(self._current_view, "close"):
+            self._current_view.close()
         for child in self.content.winfo_children():
             child.destroy()
         self._hardware_details = None
@@ -344,6 +346,8 @@ class TrainerApp(tk.Tk):
             self._save_state()
         except WorkspaceError:
             pass
+        if self._current_view is not None and hasattr(self._current_view, "close"):
+            self._current_view.close()
         self.tasks.close()
         self.destroy()
 
