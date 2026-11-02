@@ -25,6 +25,16 @@ class DesktopSmokeTests(unittest.TestCase):
                     app.show_section(section.key)
                     app.update_idletasks()
                     self.assertEqual(app.current_section, section.key)
+                app.show_section("training")
+                app.update_idletasks()
+                bottom = app._canvas.bbox("all")[3]
+                self.assertGreater(bottom, app._canvas.winfo_height())
+                app._canvas.yview_moveto(1.0)
+                self.assertGreater(app._canvas.yview()[0], 0)
+                app._reset_scroll()
+                for section in SECTIONS:
+                    app.show_section(section.key)
+                    app.update()
                 app.show_section("export")
                 second_root = Path(temporary) / "new-workspace"
                 app.set_workspace(second_root)
