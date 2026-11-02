@@ -11,6 +11,10 @@ from tkinter import filedialog, messagebox, ttk
 from . import __version__
 from .hardware import HardwareInfo, detect_hardware
 from .workspace import Workspace, WorkspaceError
+from .recordings import RecordingLibrary
+from .tasks import TaskManager
+from .ffmpeg import FFmpegTools
+from .dataset import TranscriptStore
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,8 @@ SECTIONS = (
             "Базовая и дообученная модель по очереди, сохранение ответов и отдельные проверки ACT/CALL и tool loop."),
     Section("export", "Экспорт", "Этап 8", "Артефакты и подготовка к Neuro At Home.",
             "LoRA, manifest, merged GGUF при поддержке, хеши и проверки совместимости без смены production-настроек."),
+    Section("voice", "Голос", "Опционально · этап 9", "Изолированный F5-TTS zero-shot.",
+            "Чистый референс и точный текст, подтверждение прав, отдельное окружение; без RVC и voice fine-tuning."),
 )
 SECTION_BY_KEY = {section.key: section for section in SECTIONS}
 
@@ -70,6 +76,11 @@ class TrainerApp(tk.Tk):
         self._hardware_details: ttk.Label | None = None
         self._hardware_button: ttk.Button | None = None
         self._closing = False
+        self._current_view = None
+        self.library = RecordingLibrary(self.workspace)
+        self.tasks = TaskManager(self.workspace)
+        self.ffmpeg = FFmpegTools()
+        self.transcript_store = TranscriptStore(self.library)
 
         self._configure_styles()
         self._build_shell()
@@ -136,7 +147,7 @@ class TrainerApp(tk.Tk):
         self._gpu_summary = ttk.Label(sidebar, text="GPU: ещё не проверен", style="Sidebar.TLabel",
                                       foreground=self.MUTED, wraplength=190, justify="left")
         self._gpu_summary.pack(anchor="w", padx=4, pady=(8, 4))
-        ttk.Label(sidebar, text="Этап 2 из 10\nТолько каркас", style="Sidebar.TLabel",
+        ttk.Label(sidebar, text="Этапы 1–9 реализованы\nНужна проверка на ПК", style="Sidebar.TLabel",
                   foreground=self.MUTED).pack(anchor="w", padx=4, pady=(10, 0))
 
         right = ttk.Frame(body)
@@ -151,8 +162,25 @@ class TrainerApp(tk.Tk):
         self._workspace_label.pack(side="left", fill="x", expand=True)
         ttk.Button(workspace_row, text="Выбрать workspace…", command=self.choose_workspace).pack(side="right")
 
-        self.content = ttk.Frame(right, padding=(28, 12, 28, 24))
-        self.content.pack(fill="both", expand=True)
+        container = ttk.Frame(right)
+        container.pack(fill="both", expand=True)
+        self._canvas = tk.Canvas(container, bg=self.BG, highlightthickness=0, bd=0)
+        scrollbar = ttk.Scrollbar(container, orient="vertical", command=self._canvas.yview)
+        self._canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.content = ttk.Frame(self._canvas, padding=(28, 12, 28, 24))
+        self._content_window = self._canvas.create_window((0, 0), window=self.content, anchor="nw")
+        self.content.bind("<Configure>", lambda _event: self._canvas.configure(scrollregion=self._canvas.bbox("all")))
+        self._canvas.bind("<Configure>", lambda event: self._canvas.itemconfigure(self._content_window, width=event.width))
+        self._canvas.bind("<MouseWheel>", self._on_mousewheel)
+        self._canvas.bind("<Button-4>", lambda _event: self._canvas.yview_scroll(-1, "units"))
+        self._canvas.bind("<Button-5>", lambda _event: self._canvas.yview_scroll(1, "units"))
+
+    def _on_mousewheel(self, event: tk.Event) -> None:
+        self._canvas.yview_scroll(-int(event.delta / 120), "units")
+
+    def _reset_scroll(self) -> None:
+        self._canvas.yview_moveto(0)
 
     def show_section(self, key: str, *, save: bool = True) -> None:
         """Navigate without starting any task."""
@@ -166,6 +194,15 @@ class TrainerApp(tk.Tk):
             child.destroy()
         self._hardware_details = None
         self._hardware_button = None
+        self._current_view = None
+
+        if key in ("recordings", "processing", "dataset", "training", "testing", "export", "voice"):
+            module = __import__(f"neuro_trainer.views.{key}", fromlist=["build"])
+            self._current_view = module.build(self, self.content)
+            self._reset_scroll()
+            if save:
+                self._save_state()
+            return
 
         ttk.Label(self.content, text=section.stage.upper(), style="Stage.TLabel").pack(anchor="w")
         ttk.Label(self.content, text=section.title, style="SectionTitle.TLabel").pack(anchor="w", pady=(3, 8))
@@ -192,6 +229,7 @@ class TrainerApp(tk.Tk):
                       text="Qwen3-8B — текстовая модель. Старый mmproj от Qwen3.8 использовать с ней нельзя. "
                            "Поэтому будущий экспорт сначала проверяется отдельно: inference, reasoning, ACT/DELAY и существующий CALL-протокол.",
                       style="PanelMuted.TLabel", wraplength=690, justify="left").pack(anchor="w", pady=(8, 0))
+        self._reset_scroll()
         if save:
             self._save_state()
 
@@ -269,7 +307,11 @@ class TrainerApp(tk.Tk):
     def set_workspace(self, root: Path) -> None:
         """Switch the destination without moving or deleting the old workspace."""
         new_workspace = Workspace(root.expanduser().resolve()).ensure()
+        self.tasks.close()
         self.workspace = new_workspace
+        self.library = RecordingLibrary(new_workspace)
+        self.tasks = TaskManager(new_workspace)
+        self.transcript_store = TranscriptStore(self.library)
         self._workspace_label.configure(text=str(new_workspace.root))
         self.hardware_info = None
         self._save_state()
@@ -302,6 +344,7 @@ class TrainerApp(tk.Tk):
             self._save_state()
         except WorkspaceError:
             pass
+        self.tasks.close()
         self.destroy()
 
 

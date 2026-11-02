@@ -27,6 +27,7 @@ class Workspace:
         "datasets",
         "checkpoints",
         "exports",
+        "voice",
         "logs",
         "state",
     )
