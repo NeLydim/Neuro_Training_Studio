@@ -99,6 +99,12 @@ class VoiceView:
                     self._task_id = ""
         self._after_id = self.parent.after(600, self._poll)
 
+    def close(self) -> None:
+        try:
+            self.parent.after_cancel(self._after_id)
+        except tk.TclError:
+            pass
+
 
 def build(app, parent: ttk.Frame) -> VoiceView:
     return VoiceView(app, parent)

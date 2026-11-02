@@ -151,6 +151,12 @@ class TrainingView:
             return
         self._after_id = self.parent.after(700, self._poll)
 
+    def close(self) -> None:
+        try:
+            self.parent.after_cancel(self._after_id)
+        except tk.TclError:
+            pass
+
 
 def build(app, parent: ttk.Frame) -> TrainingView:
     return TrainingView(app, parent)
